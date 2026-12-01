@@ -12,15 +12,17 @@ import rx.functions.Func1;
 final class QueryContext {
 
     private final Database db;
+    private final int batchSize;
+    private final Integer fetchSize;
 
-    /**
-     * Constructor.
-     * 
-     * @param executor
-     * @param connectionProvider
-     */
     QueryContext(Database db) {
+        this(db, 1, null);
+    }
+
+    public QueryContext(Database db, int batchSize, Integer fetchSize) {
         this.db = db;
+        this.batchSize = batchSize;
+        this.fetchSize = fetchSize;
     }
 
     /**
@@ -43,7 +45,6 @@ final class QueryContext {
 
     void beginTransactionObserve() {
         db.beginTransactionObserve();
-
     }
 
     void beginTransactionSubscribe() {
@@ -58,7 +59,32 @@ final class QueryContext {
         db.endTransactionObserve();
     }
 
+    void setupBatching() {
+        db.batching(batchSize);
+    }
+
+    boolean isTransactionOpen() {
+        return db.isTransactionOpen();
+    }
+
     Func1<ResultSet, ? extends ResultSet> resultSetTransform() {
         return db.getResultSetTransform();
     }
+
+    QueryContext batched(int batchSize) {
+        return new QueryContext(db, batchSize, fetchSize);
+    }
+
+    int batchSize() {
+        return batchSize;
+    }
+
+    QueryContext fetchSize(Integer fetchSize) {
+        return new QueryContext(db, batchSize, fetchSize);
+    }
+
+    Integer fetchSize() {
+        return fetchSize;
+    }
+
 }

@@ -1,15 +1,29 @@
-rxjava-jdbc
-============
-<a href="https://travis-ci.org/davidmoten/rxjava-jdbc"><img src="https://travis-ci.org/davidmoten/rxjava-jdbc.svg"/></a><br/>
-<a href="https://scan.coverity.com/projects/4834"><img src="https://scan.coverity.com/projects/4834/badge.svg?flat=1"/></a><br/>
-[![Maven Central](https://maven-badges.herokuapp.com/maven-central/com.github.davidmoten/rxjava-jdbc/badge.svg?style=flat)](https://maven-badges.herokuapp.com/maven-central/com.github.davidmoten/rxjava-jdbc)
+# rxjava-jdbc
 
-Efficient execution, concise code, and functional composition of database calls
-using JDBC and [RxJava](https://github.com/Netflix/RxJava/wiki) [Observable](http://netflix.github.io/RxJava/javadoc/rx/Observable.html). 
+[![CI](https://github.com/vtsyryuk/rxjava-jdbc/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/vtsyryuk/rxjava-jdbc/actions/workflows/ci.yml)
 
-Status: Released to Maven Central
+Compose and execute JDBC queries with [RxJava 1](https://github.com/ReactiveX/RxJava/tree/1.x) observables.
 
-[Release Notes](https://github.com/davidmoten/rxjava-jdbc/releases)
+<!-- ci-status:start -->
+## CI Status
+
+| Build | Line Coverage | Branch Coverage | Instruction Coverage | Workflow Run |
+| --- | ---: | ---: | ---: | --- |
+| Pending | N/A | N/A | N/A | — |
+
+The next default-branch build updates this table from the JaCoCo report.
+<!-- ci-status:end -->
+
+## Project Links
+
+- [Upstream repository](https://github.com/davidmoten/rxjava-jdbc)
+- [Upstream releases](https://github.com/davidmoten/rxjava-jdbc/releases)
+- [Upstream package on Maven Central](https://central.sonatype.com/artifact/com.github.davidmoten/rxjava-jdbc)
+- [Upstream documentation and API reference](https://davidmoten.github.io/rxjava-jdbc/)
+- [CI and coverage runs](https://github.com/vtsyryuk/rxjava-jdbc/actions/workflows/ci.yml)
+- [SonarCloud workflow](https://github.com/vtsyryuk/rxjava-jdbc/actions/workflows/sonarcloud.yml) and [setup guide](.github/SONARCLOUD.md)
+
+For RxJava 2 support, see upstream’s [rxjava2-jdbc](https://github.com/davidmoten/rxjava2-jdbc).
 
 Features
 --------------------------
@@ -22,7 +36,50 @@ Features
 * Automatically maps query result rows into typed tuples or your own classes
 * CLOB and BLOB handling is simplified greatly
 
-Maven site reports are [here](http://davidmoten.github.io/rxjava-jdbc/index.html) including [javadoc](http://davidmoten.github.io/rxjava-jdbc/apidocs/index.html).
+Table of Contents
+------------------------
+
+- [rxjava-jdbc](#)
+	- [Features](#)
+	- [Todo](#todo)
+	- [Build instructions](#build-instructions)
+	- [Getting started](#getting-started)
+	- [Query types](#query-types)
+	- [Functional composition of JDBC calls](#functional-composition-of-jdbc-calls)
+	- [About toBlocking](#about-toblocking)
+	- [Dependencies](#dependencies)
+	- [Mixing explicit and Observable parameters](#mixing-explicit-and-observable-parameters)
+	- [Passing multiple parameter sets to a query](#passing-multiple-parameter-sets-to-a-query)
+	- [Named parameters](#named-parameters)
+	- [Processing a ResultSet](#processing-a-resultset)
+	- [Mapping](#mapping)
+	- [Explicit mapping](#explicit-mapping)
+	- [Automap](#automap)
+		- [Automap using an interface](#automap-using-an-interface)
+		- [Automap using a concrete class](#automap-using-a-concrete-class)
+	- [Auto mappings](#auto-mappings)
+	- [Tuples](#tuples)
+		- [Tuple2](#tuple2)
+		- [TupleN](#tuplen)
+	- [Returning generated keys](#returning-generated-keys)
+	- [Large objects support](#large-objects-support)
+		- [Insert a Clob](#insert-a-clob)
+		- [Insert a Null Clob](#insert-a-null-clob)
+		- [Read a Clob](#read-a-clob)
+		- [Insert a Blob](#insert-a-clob)
+		- [Insert a Null Blob](#insert-a-null-blob)
+		- [Read a Blob](#read-a-blob)
+	- [Compose](#compose)
+	- [Transactions](#transactions)
+		- [Transactions as dependency](#transactions-as-dependency)
+		- [onNext Transactions](#onNext-transactions)
+	- [Asynchronous queries](#asynchronous-queries)
+	- [Backpressure](#backpressure)
+	- [Logging](#logging)
+	- [Database Connection Pools](#database-connection-pools)
+	- [Using a custom connection pool](#using-a-custom-connection-pool)
+	- [Use a single Connection](#use-a-single-connection)
+	- [Note for SQLite Users](#note-for-sqlite-users)
 
 Todo
 ------------
@@ -31,11 +88,15 @@ Todo
 Build instructions
 -------------------
 
-```
-git clone https://github.com/davidmoten/rxjava-jdbc.git
+Run the Maven test suite with JDK 21. The build retains upstream’s Java 8 compile target for the library.
+
+```bash
+git clone https://github.com/vtsyryuk/rxjava-jdbc.git
 cd rxjava-jdbc
-mvn clean install
+mvn -B -ntp test
 ```
+
+GitHub Actions publishes the test results and JaCoCo reports. The SonarCloud workflow is configured and paused. The [example integration test](src/test/java/com/github/davidmoten/rx/jdbc/DatabaseExampleTest.java) exercises the library against an embedded database.
 
 Getting started
 --------------------
@@ -44,7 +105,7 @@ Include this maven dependency in your pom (available in Maven Central):
 <dependency>
     <groupId>com.github.davidmoten</groupId>
     <artifactId>rxjava-jdbc</artifactId>
-    <version>0.6.1</version>
+    <version>VERSION_HERE</version>
 </dependency>
 ```
 
@@ -54,7 +115,7 @@ it (even without Java 8 lambdas!), I wondered what it could offer for JDBC usage
 Here's a simple example:
 ```java
 Database db = Database.from(url);
-List<String> names = db.
+List<String> names = db
 		.select("select name from person where name > ? order by name")
 		.parameter("ALEX")
 		.getAs(String.class)
@@ -122,15 +183,15 @@ String name = db
 		.toBlocking().single();
 assertEquals("FRED", name);
 ```
-or alternatively using the ```Observable.lift()``` method to chain everything in one command:
+or alternatively using the ```Observable.compose()``` method to chain everything in one command:
 ```java
 String name = db
     .select("select score from person where name <> ? order by name")
     .parameter("XAVIER")
     .getAs(Integer.class)
     .last()
-    .lift(db.select("select name from person where score < ? order by name")
-            .parameterOperator()
+    .compose(db.select("select name from person where score < ? order by name")
+            .parameterTransformer()
             .getAs(String.class))
     .first()
     .toBlocking().single();
@@ -142,7 +203,7 @@ You'll see ```toBlocking()``` used in the examples in this page and in
 the unit tests but in your application code you should try to avoid using it. The most benefit 
 from the reactive style is obtained by *not leaving the monad*. That is, stay in Observable land and make 
 the most of it. Chain everything together and leave ```toBlocking``` to 
-an endpoint or better still just subscribe with an ```Observer```.
+an endpoint or better still just subscribe with a ```Subscriber```.
 
 Dependencies
 --------------
@@ -174,7 +235,7 @@ Example:
 String name= db
 	.select("select name from person where name > ?  and score < ? order by name")
 	.parameter("BARRY")
-	.parameters(Observable.from(100))
+	.parameters(Observable.just(100))
 	.getAs(String.class)
 	.first()
 	.toBlocking().single();
@@ -264,7 +325,7 @@ If you nominate an interface then dynamic proxies (a java reflection feature) ar
 
 If you nominate a concrete class then the columns of the result set are mapped to parameters in the constructor (again using reflection).
 
-###Automap using an interface
+### Automap using an interface
 
 Create an annotated interface (introduced in *rxjava-jdbc* 0.5.8):
 
@@ -333,7 +394,7 @@ Observable<Person> persons = db
 ```
 
 
-###Automap using a concrete class 
+### Automap using a concrete class 
 
 Given this class:
 ```java
@@ -372,7 +433,7 @@ Note that automappings do not occur to primitives so use ```Long``` instead of `
 Tuples
 ---------------
 Typed tuples can be returned in an ```Observable```:
-###Tuple2
+### Tuple2
 ```java
 Tuple2<String, Integer> tuple = db
 		.select("select name,score from person where name >? order by name")
@@ -383,7 +444,7 @@ assertEquals("MARMADUKE", tuple.value1());
 assertEquals(25, (int) tuple.value2());
 ```
 Similarly for ```Tuple3```, ```Tuple4```, ```Tuple5```, ```Tuple6```, ```Tuple7```, and finally 
-###TupleN
+### TupleN
 ```java
 TupleN<String> tuple = db
 		.select("select name, lower(name) from person order by name")
@@ -504,48 +565,48 @@ Observable<InputStream> document = db.select("select document from person_clob")
 				.getAs(InputStream.class);
 ```
 
-Lift
+Compose
 -----------------------------------
 
-Using the ```Observable.lift()``` method you can perform multiple queries without breaking method chaining. ```Observable.lift()``` 
-requires an ```Operator``` parameter which are available via 
+Using the ```Observable.compose()``` method you can perform multiple queries without breaking method chaining. ```Observable.compose()``` 
+requires a ```Transformer``` parameter which are available via 
 
-* ```db.select(sql).parameterOperator().getXXX()```
-* ```db.select(sql).parameterListOperator().getXXX()```
-* ```db.select(sql).dependsOnOperator().getXXX()```
-* ```db.update(sql).parameterOperator()```
-* ```db.update(sql).parameterListOperator()```
-* ```db.update(sql).dependsOnOperator()```
+* ```db.select(sql).parameterTransformer().getXXX()```
+* ```db.select(sql).parameterListTransformer().getXXX()```
+* ```db.select(sql).dependsOnTransformer().getXXX()```
+* ```db.update(sql).parameterTransformer()```
+* ```db.update(sql).parameterListTransformer()```
+* ```db.update(sql).dependsOnTransformer()```
 
 Example:   
 ```java
 Observable<Integer> score = Observable
     // parameters for coming update
-    .from(Arrays.<Object> asList(4, "FRED"))
+    .just(4, "FRED")
     // update Fred's score to 4
-    .lift(db.update("update person set score=? where name=?")
+    .compose(db.update("update person set score=? where name=?")
             //parameters are pushed
-            .parameterOperator())
+            .parameterTransformer())
     // update everyone with score of 4 to 14
-    .lift(db.update("update person set score=? where score=?")
+    .compose(db.update("update person set score=? where score=?")
             .parameters(14, 4)
             //wait for completion of previous observable
-            .dependsOnOperator())
+            .dependsOnTransformer())
     // get Fred's score
-    .lift(db.select("select score from person where name=?")
+    .compose(db.select("select score from person where name=?")
             .parameters("FRED")
             //wait for completion of previous observable
-            .dependsOnOperator()
+            .dependsOnTransformer()
 			.getAs(Integer.class));
 ```
 
 Note that conditional evaluation of a query is obtained using 
-the ```parameterOperator()``` method (no parameters means no query run) 
-whereas using ```dependsOnOperator()``` just waits for the 
+the ```parameterTransformer()``` method (no parameters means no query run) 
+whereas using ```dependsOnTransformer()``` just waits for the 
 dependency to complete and ignores how many items the dependency emits.  
 
 If the query does not require parameters you can push it an empty list 
-and use the ```parameterListOperator()``` to force execution.
+and use the ```parameterListTransformer()``` to force execution.
 
 Example:
 ```java
@@ -555,12 +616,12 @@ Observable<Integer> rowsAffected = Observable
     //replace the integers with empty observables
     .map(toEmpty())
     //execute the update twice with an empty list
-    .lift(db.update("update person set score = score + 1")
-            .parameterListOperator())
+    .compose(db.update("update person set score = score + 1")
+            .parameterListTransformer())
     // flatten
-    .lift(RxUtil.<Integer> flatten())
+    .compose(RxUtil.<Integer> flatten())
     // total the affected records
-    .lift(SUM_INTEGER);
+    .compose(SUM_INTEGER);
 ```
 
 Transactions
@@ -569,7 +630,7 @@ When you want a statement to participate in a transaction then either it should
 * depend on ```db.beginTransaction()``` 
 * be passed parameters or dependencies through ```db.beginTransactionOnNext()```
 
-###Transactions as dependency
+### Transactions as dependency
 ```java
 Observable<Boolean> begin = db.beginTransaction();
 Observable<Integer> updateCount = db
@@ -597,27 +658,27 @@ long count = db
 assertEquals(3, count);
 ```
 
-###onNext Transactions
+### onNext Transactions
 ```java
 List<Integer> mins = Observable
     // do 3 times
-    .from(asList(11, 12, 13))
+    .just(11, 12, 13)
     // begin transaction for each item
-    .lift(db.beginTransactionOnNextOperator())
+    .compose(db.beginTransactionOnNext_())
     // update all scores to the item
-    .lift(db.update("update person set score=?").parameterOperator())
+    .compose(db.update("update person set score=?").parameterTransformer())
     // to empty parameter list
     .map(toEmpty())
     // increase score
-    .lift(db.update("update person set score=score + 5").parameterListOperator())
+    .compose(db.update("update person set score=score + 5").parameterListTransformer())
     //only expect one result so can flatten
-    .lift(RxUtil.<Integer>flatten())
+    .compose(RxUtil.<Integer>flatten())
     // commit transaction
-    .lift(db.commitOnNextOperator())
+    .compose(db.commitOnNext_())
     // to empty lists
     .map(toEmpty())
     // return count
-    .lift(db.select("select min(score) from person").parameterListOperator()
+    .compose(db.select("select min(score) from person").parameterListTransformer()
             .getAs(Integer.class))
     // list the results
     .toList()
@@ -631,15 +692,15 @@ Note that for each ```commit*``` method there is an corresponding ```rollback```
 Asynchronous queries
 --------------------------
 Unless run within a transaction all queries are synchronous by default. However, if you request an asynchronous 
-version of the database using ```Database.asynchronous()``` or if you use asynchronous operators then watch out because this means that 
+version of the database using ```Database.asynchronous()``` or if you use asynchronous Transformers then watch out because this means that 
 something like the code below could produce unpredictable results:
 
 ```java
 Database adb = db.asynchronous();
 Observable
-    .from(asList(1,2,3))
-    .lift(adb.update("update person set score = ?")
-            .parameterOperator());
+    .just(1, 2, 3)
+    .compose(adb.update("update person set score = ?")
+            .parameterTransformer());
 ```
 After running this code you have no guarantee that the *update person set score=1* ran before the *update person set score=2*. 
 To run those queries synchronously either use a transaction:
@@ -647,19 +708,19 @@ To run those queries synchronously either use a transaction:
 ```java
 Database adb = db.asynchronous();
 Observable
-   .from(asList(1, 2, 3))
-   .lift(adb.update("update person set score = ?")
+   .just(1, 2, 3)
+   .compose(adb.update("update person set score = ?")
            .dependsOn(db.beginTransaction())
-           .parameterOperator())
-    .lift(adb.commitOnCompleteOperator());
+           .parameterTransformer())
+    .compose(adb.commitOnComplete_());
 ```
 
 or use the default version of the ```Database``` object that schedules queries using ```Schedulers.trampoline()```.
 
 ```java
-Observable.from(asList(1,2,3))
-          .lift(db.update("update person set score = ?")
-                  .parameterOperator());
+Observable.just(1, 2, 3)
+          .compose(db.update("update person set score = ?")
+                  .parameterTransformer());
 ```
 
 Backpressure
@@ -669,7 +730,7 @@ Backpressure
 Logging
 -----------------
 Logging is handled by slf4j which bridges to the logging framework of your choice. Add
-the dependency for your logging framework as a maven dependency and you are sorted. See the test scoped SLF4J Simple example in [rxjava-jdbc/pom.xml](https://github.com/davidmoten/rxjava-jdbc/blob/master/pom.xml).
+the dependency for your logging framework as a maven dependency and you are sorted. See the test scoped log4j example in [rxjava-jdbc/pom.xml](https://github.com/davidmoten/rxjava-jdbc/blob/master/pom.xml).
 
 Database Connection Pools
 ----------------------------
@@ -705,7 +766,7 @@ Database db = Database.builder().connectionProvider(cp).build();
 This method could be used to supply a JNDI datasource for example.
 
 Use a single Connection
----------------------------
+----------------------------
 A ```Database``` can be instantiated from a single ```java.sql.Connection``` which will 
 be used for all queries in companion with the current thread ```Scheduler``` (```Schedulers.trampoline()```).
 The connection is wrapped in a ```ConnectionNonClosing``` which suppresses close calls so that the connection will
@@ -716,6 +777,36 @@ The connection is wrapped in a ```ConnectionNonClosing``` which suppresses close
  Database db = Database.from(con);
  ```
 
-## SonarCloud
+Fetch Size
+----------------------------
+The `fetch size` setting in [statements](https://docs.oracle.com/javase/8/docs/api/java/sql/Statement.html#setFetchSize(int))
+allows to specify how many rows should be fetched from the database at once. In other words, instead of fetching all
+data in the `ResultSet` at once, potentially consuming a lot of memory in the heap, the `fetch size` setting
+allows to trade time, due to multiple round-trips to the database, in exchange for lower memory consumption.
 
-See [the SonarCloud setup guide](.github/SONARCLOUD.md) for analysis, coverage, activation and quality-gate behavior.
+Example:
+```java
+db
+    .select("select * from person")
+    // set fetch size
+    .fetchSize(10)
+    //
+    .autoMap(Person.class)
+    // 
+    .take(20)
+	// log
+	.doOnEach(RxUtil.log());
+```
+In this case, the JDBC driver will do two round trips, each time fetching 10 rows and transforming each row to an instance
+of `Person`. 
+
+Note for SQLite Users
+----------------------------
+*rxjava-jdbc* does support [SQLite](http://sqlite.org/). But due to the [SQLite architecture](http://sqlite.org/faq.html#q5) there are limitations particularly with write operations (CREATE, INSERT, UPDATE, DELETE). If your application has any write operations, [use a single connection](#use-a-single-connection). If a source ```Observable``` pushes emissions through a series of database read/write operations, always collect emissions and flatten them between each database read/write operation. This will prevent a [SQLITE_INTERRUPT](https://sqlite.org/rescode.html#interrupt) exception by never having more than one query open at a time. 
+
+```java
+Observable<MyItem> = Observable.just(itemstoInsert)
+		.compose(executeInsertsAndGetKeys())
+		.toList().concatMap(Observable::from)
+		.compose(selectAndAutoMap());
+```

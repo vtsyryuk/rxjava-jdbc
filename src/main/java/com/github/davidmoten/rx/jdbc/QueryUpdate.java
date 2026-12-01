@@ -1,15 +1,13 @@
 package com.github.davidmoten.rx.jdbc;
 
+import static com.github.davidmoten.rx.jdbc.Conditions.checkArgument;
 import static com.github.davidmoten.rx.jdbc.Conditions.checkNotNull;
 import static com.github.davidmoten.rx.jdbc.Queries.bufferedParameters;
 
 import java.sql.ResultSet;
 import java.util.List;
 
-import rx.Observable;
-import rx.Observable.Operator;
-import rx.functions.Func1;
-
+import com.github.davidmoten.rx.Transformers;
 import com.github.davidmoten.rx.jdbc.NamedParameters.JdbcQuery;
 import com.github.davidmoten.rx.jdbc.tuple.Tuple2;
 import com.github.davidmoten.rx.jdbc.tuple.Tuple3;
@@ -19,6 +17,11 @@ import com.github.davidmoten.rx.jdbc.tuple.Tuple6;
 import com.github.davidmoten.rx.jdbc.tuple.Tuple7;
 import com.github.davidmoten.rx.jdbc.tuple.TupleN;
 import com.github.davidmoten.rx.jdbc.tuple.Tuples;
+
+import rx.Observable;
+import rx.Observable.Transformer;
+import rx.functions.Func1;
+import rx.functions.Func2;
 
 /**
  * Always emits an Observable<Integer> of size 1 containing the number of
@@ -36,6 +39,12 @@ final public class QueryUpdate<T> implements Query {
     private final Observable<?> depends;
     // nullable!
     private final ResultSetMapper<? extends T> returnGeneratedKeysFunction;
+    private static final Func1<List<Parameter>, List<Parameter>> toFinalArrayList = new Func1<List<Parameter>, List<Parameter>>() {
+        @Override
+        public List<Parameter> call(List<Parameter> list) {
+            return new ArrayListFinal<Parameter>(list);
+        }
+    };
 
     /**
      * Private constructor.
@@ -53,6 +62,8 @@ final public class QueryUpdate<T> implements Query {
         checkNotNull(parameters);
         checkNotNull(depends);
         checkNotNull(context);
+        checkArgument(context.batchSize() <= 1 || returnGeneratedKeysFunction == null,
+                "Cannot return generated keys from a batched update");
         this.jdbcQuery = NamedParameters.parse(sql);
         this.parameters = parameters;
         this.depends = depends;
@@ -112,9 +123,17 @@ final public class QueryUpdate<T> implements Query {
     }
 
     static <T> Observable<T> get(QueryUpdate<T> queryUpdate) {
-        return bufferedParameters(queryUpdate)
-                // execute query for each set of parameters
-                .concatMap(queryUpdate.executeOnce());
+        if (queryUpdate.context().batchSize() > 1) {
+            return bufferedParameters(queryUpdate) //
+                    // mark the last parameter list as such
+                    .compose(Transformers.mapLast(toFinalArrayList))//
+                    // execute query for each set of parameters
+                    .concatMap(queryUpdate.executeOnce());
+        } else {
+            return bufferedParameters(queryUpdate) //
+                    // execute query for each set of parameters
+                    .concatMap(queryUpdate.executeOnce());
+        }
     }
 
     /**
@@ -131,11 +150,11 @@ final public class QueryUpdate<T> implements Query {
                 if (jdbcQuery.sql().equals(QueryUpdateOnSubscribe.BEGIN_TRANSACTION)) {
                     context.beginTransactionSubscribe();
                 }
-                Observable<T> result = executeOnce(params).subscribeOn(context.scheduler());
+                Observable<T> result = createUpdate(params).subscribeOn(context.scheduler());
                 if (jdbcQuery.sql().equals(QueryUpdateOnSubscribe.COMMIT)
                         || jdbcQuery.sql().equals(QueryUpdateOnSubscribe.ROLLBACK))
                     context.endTransactionSubscribe();
-                return (Observable<T>) result;
+                return result;
             }
         };
     }
@@ -148,8 +167,8 @@ final public class QueryUpdate<T> implements Query {
      * @param parameters
      * @return
      */
-    private Observable<T> executeOnce(final List<Parameter> parameters) {
-        return (Observable<T>) QueryUpdateOnSubscribe.execute(this, parameters);
+    private Observable<T> createUpdate(final List<Parameter> parameters) {
+        return QueryUpdateOnSubscribe.create(this, parameters);
     }
 
     /**
@@ -157,10 +176,12 @@ final public class QueryUpdate<T> implements Query {
      */
     final public static class Builder {
 
+        private static final int DEFAULT_BATCH_SIZE = 1;
         /**
          * Standard query builder.
          */
         private final QueryBuilder builder;
+        private int batchSize = DEFAULT_BATCH_SIZE;
 
         /**
          * Constructor.
@@ -291,6 +312,8 @@ final public class QueryUpdate<T> implements Query {
          *         ResultSet
          */
         public ReturnGeneratedKeysBuilder returnGeneratedKeys() {
+            Conditions.checkArgument(batchSize == 1,
+                    "Cannot return generated keys if batchSize > 1");
             return new ReturnGeneratedKeysBuilder(builder);
         }
 
@@ -298,41 +321,67 @@ final public class QueryUpdate<T> implements Query {
          * Returns an {@link Observable} with the count of rows affected by the
          * update statement.
          * 
-         * @return
+         * @return Observable of counts of rows affected.
          */
         public Observable<Integer> count() {
+            QueryContext ctxt;
+            if (batchSize > 1) {
+                ctxt = builder.context().batched(batchSize);
+            } else {
+                ctxt = builder.context();
+            }
             return new QueryUpdate<Integer>(builder.sql(), builder.parameters(), builder.depends(),
-                    builder.context(), null).count();
+                    ctxt, null).count();
         }
 
         /**
-         * Returns an {@link Operator} to allow the query to be pushed
-         * parameters via the {@link Observable#lift(Operator)} method.
+         * Executes the update query immediately, blocking till completion and
+         * returns total of counts of records affected.
          * 
-         * @return operator that acts on parameters
+         * @return total of counts of records affected by update queries
          */
-        public Operator<Integer, Object> parameterOperator() {
-            return new QueryUpdateOperator<Object>(this, OperatorType.PARAMETER);
+        public int execute() {
+            return count().reduce(0, TotalHolder.TOTAL).toBlocking().single();
+        }
+
+        private static final class TotalHolder {
+            static final Func2<Integer, Integer, Integer> TOTAL = new Func2<Integer, Integer, Integer>() {
+
+                @Override
+                public Integer call(Integer a, Integer b) {
+                    return a + b;
+                }
+            };
         }
 
         /**
-         * Returns an {@link Operator} to allow the query to be pushed
-         * dependencies via the {@link Observable#lift(Operator)} method.
+         * Returns an {@link Transformer} to allow the query to be pushed
+         * parameters via the {@link Observable#compose(Transformer)} method.
          * 
-         * @return operator that acts on dependencies
+         * @return Transformer that acts on parameters
          */
-        public Operator<Integer, Object> dependsOnOperator() {
-            return new QueryUpdateOperator<Object>(this, OperatorType.DEPENDENCY);
+        public Transformer<Object, Integer> parameterTransformer() {
+            return new QueryUpdateTransformer<Object>(this, OperatorType.PARAMETER);
         }
 
         /**
-         * Returns an {@link Operator} to allow the query to be run once per
+         * Returns an {@link Transformer} to allow the query to be pushed
+         * dependencies via the {@link Observable#compose(Transformer)} method.
+         * 
+         * @return Transformer that acts on dependencies
+         */
+        public Transformer<Object, Integer> dependsOnTransformer() {
+            return new QueryUpdateTransformer<Object>(this, OperatorType.DEPENDENCY);
+        }
+
+        /**
+         * Returns an {@link Transformer} to allow the query to be run once per
          * parameter list in the source.
          * 
-         * @return operator
+         * @return transformer
          */
-        public Operator<Observable<Integer>, Observable<Object>> parameterListOperator() {
-            return new QueryUpdateOperatorFromObservable<Object>(this);
+        public Transformer<Observable<Object>, Observable<Integer>> parameterListTransformer() {
+            return new QueryUpdateTransformerFromObservable<Object>(this);
         }
 
         /**
@@ -342,6 +391,11 @@ final public class QueryUpdate<T> implements Query {
          */
         public Builder clearParameters() {
             builder.clearParameters();
+            return this;
+        }
+
+        public Builder batchSize(int batchSize) {
+            this.batchSize = batchSize;
             return this;
         }
     }

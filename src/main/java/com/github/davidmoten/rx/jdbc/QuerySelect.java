@@ -18,7 +18,7 @@ import com.github.davidmoten.rx.jdbc.tuple.TupleN;
 import com.github.davidmoten.rx.jdbc.tuple.Tuples;
 
 import rx.Observable;
-import rx.Observable.Operator;
+import rx.Observable.Transformer;
 import rx.functions.Func1;
 
 /**
@@ -100,7 +100,10 @@ final public class QuerySelect implements Query {
      * Returns the results of running a select query with all sets of
      * parameters.
      * 
-     * @return
+     * @param function result set mapper function
+     * @param <T> type mapped to by function
+     * 
+     * @return the results of running a select query with all sets of parameters
      */
     public <T> Observable<T> execute(ResultSetMapper<? extends T> function) {
         return bufferedParameters(this)
@@ -113,7 +116,7 @@ final public class QuerySelect implements Query {
      * set of parameters through a select query.
      * 
      * @param query
-     * @return
+     * @return function to execute once from a set of parameters
      */
     private <T> Func1<List<Parameter>, Observable<T>> executeOnce(
             final ResultSetMapper<? extends T> function) {
@@ -133,9 +136,10 @@ final public class QuerySelect implements Query {
      *            one set of parameters to be run with the query
      * @return
      */
+    @SuppressWarnings("unchecked")
     private <T> Observable<T> executeOnce(final List<Parameter> params,
             ResultSetMapper<? extends T> function) {
-        return QuerySelectOnSubscribe.execute(this, params, function)
+        return (Observable<T>) QuerySelectOnSubscribe.execute(this, params, function)
                 .subscribeOn(context.scheduler());
     }
 
@@ -148,6 +152,7 @@ final public class QuerySelect implements Query {
          * Builds the standard stuff.
          */
         private final QueryBuilder builder;
+        private Integer fetchSize;
 
         /**
          * The {@link ResultSet} is transformed before use.
@@ -212,9 +217,22 @@ final public class QuerySelect implements Query {
          *            the parameter name. Cannot be null.
          * @param value
          *            the parameter value
+         * @return this
          */
         public Builder parameter(String name, Object value) {
             builder.parameter(name, value);
+            return this;
+        }
+
+        /**
+         * Sets the {@code FETCH_SIZE} to be used by the query.
+         *
+         * @param fetchSize The fetch size to be used. A non-positive value will be ignored.
+         * 
+         * @return this
+         */
+        public Builder fetchSize(int fetchSize) {
+            this.fetchSize = fetchSize;
             return this;
         }
 
@@ -266,10 +284,17 @@ final public class QuerySelect implements Query {
             return get(function, builder, resultSetTransform);
         }
 
-        static <T> Observable<T> get(ResultSetMapper<? extends T> function, QueryBuilder builder,
+        <T> Observable<T> get(ResultSetMapper<? extends T> function, QueryBuilder builder,
                 Func1<ResultSet, ? extends ResultSet> resultSetTransform) {
+            final QueryContext ctxt;
+            if (fetchSize != null) {
+                ctxt = builder.context().fetchSize(fetchSize);
+            } else {
+                ctxt = builder.context();
+            }
+
             return new QuerySelect(builder.sql(), builder.parameters(), builder.depends(),
-                    builder.context(), resultSetTransform).execute(function);
+                ctxt, resultSetTransform).execute(function);
         }
 
         /**
@@ -300,13 +325,13 @@ final public class QuerySelect implements Query {
          * </p>
          * 
          * @param cls
-         * @return
+         * @return mappped observables
          */
         public <T> Observable<T> autoMap(Class<T> cls) {
             return autoMap(cls, builder, resultSetTransform);
         }
 
-        static <T> Observable<T> autoMap(Class<T> cls, QueryBuilder builder,
+        <T> Observable<T> autoMap(Class<T> cls, QueryBuilder builder,
                 Func1<ResultSet, ? extends ResultSet> resultSetTransform) {
             Util.setSqlFromQueryAnnotation(cls, builder);
             return get(Util.autoMap(cls), builder, resultSetTransform);
@@ -317,7 +342,7 @@ final public class QuerySelect implements Query {
          * <code>cls</code>.
          * 
          * @param cls
-         * @return
+         * @return observable of the given class
          */
         public <S> Observable<S> getAs(Class<S> cls) {
             return get(Tuples.single(cls));
@@ -328,7 +353,7 @@ final public class QuerySelect implements Query {
          * class <code>cls</code>. See {@link #autoMap(Class) autoMap()}.
          * 
          * @param cls
-         * @return
+         * @return observable of the given class
          */
         public <S> Observable<TupleN<S>> getTupleN(Class<S> cls) {
             return get(Tuples.tupleN(cls));
@@ -339,7 +364,7 @@ final public class QuerySelect implements Query {
          * . See {@link #autoMap(Class) autoMap()}.
          * 
          * @param cls
-         * @return
+         * @return observable of TupleN
          */
         public <S> Observable<TupleN<Object>> getTupleN() {
             return get(Tuples.tupleN(Object.class));
@@ -351,7 +376,7 @@ final public class QuerySelect implements Query {
          * 
          * @param cls1
          * @param cls2
-         * @return
+         * @return observable of Tuple2
          */
         public <T1, T2> Observable<Tuple2<T1, T2>> getAs(Class<T1> cls1, Class<T2> cls2) {
             return get(Tuples.tuple(cls1, cls2));
@@ -364,7 +389,7 @@ final public class QuerySelect implements Query {
          * @param cls1
          * @param cls2
          * @param cls3
-         * @return
+         * @return observable of Tuple3
          */
         public <T1, T2, T3> Observable<Tuple3<T1, T2, T3>> getAs(Class<T1> cls1, Class<T2> cls2,
                 Class<T3> cls3) {
@@ -379,7 +404,7 @@ final public class QuerySelect implements Query {
          * @param cls2
          * @param cls3
          * @param cls4
-         * @return
+         * @return observable of Tuple4
          */
         public <T1, T2, T3, T4> Observable<Tuple4<T1, T2, T3, T4>> getAs(Class<T1> cls1,
                 Class<T2> cls2, Class<T3> cls3, Class<T4> cls4) {
@@ -395,7 +420,7 @@ final public class QuerySelect implements Query {
          * @param cls3
          * @param cls4
          * @param cls5
-         * @return
+         * @return observable of Tuple5
          */
         public <T1, T2, T3, T4, T5> Observable<Tuple5<T1, T2, T3, T4, T5>> getAs(Class<T1> cls1,
                 Class<T2> cls2, Class<T3> cls3, Class<T4> cls4, Class<T5> cls5) {
@@ -412,7 +437,7 @@ final public class QuerySelect implements Query {
          * @param cls4
          * @param cls5
          * @param cls6
-         * @return
+         * @return observable of Tuple6
          */
         public <T1, T2, T3, T4, T5, T6> Observable<Tuple6<T1, T2, T3, T4, T5, T6>> getAs(
                 Class<T1> cls1, Class<T2> cls2, Class<T3> cls3, Class<T4> cls4, Class<T5> cls5,
@@ -431,7 +456,7 @@ final public class QuerySelect implements Query {
          * @param cls5
          * @param cls6
          * @param cls7
-         * @return
+         * @return observable of Tuple7
          */
         public <T1, T2, T3, T4, T5, T6, T7> Observable<Tuple7<T1, T2, T3, T4, T5, T6, T7>> getAs(
                 Class<T1> cls1, Class<T2> cls2, Class<T3> cls3, Class<T4> cls4, Class<T5> cls5,
@@ -444,41 +469,42 @@ final public class QuerySelect implements Query {
         }
 
         /**
-         * Returns an {@link Operator} to allow the query to be pushed
-         * parameters via the {@link Observable#lift(Operator)} method.
+         * Returns an {@link Transformer} to allow the query to be pushed
+         * parameters via the {@link Observable#compose(Transformer)} method.
          * 
-         * @return operator that acts on parameters
+         * @return Transformer that acts on parameters
          */
-        public OperatorBuilder<Object> parameterOperator() {
-            return new OperatorBuilder<Object>(this, OperatorType.PARAMETER);
+        public TransformerBuilder<Object> parameterTransformer() {
+            return new TransformerBuilder<Object>(this, OperatorType.PARAMETER);
         }
 
         /**
-         * Returns an {@link Operator} to allow the query to be pushed
-         * dependencies via the {@link Observable#lift(Operator)} method.
+         * Returns an {@link Transformer} to allow the query to be pushed
+         * dependencies via the {@link Observable#compose(Transformer)} method.
          * 
-         * @return operator that acts on dependencies
+         * @return Transformer that acts on dependencies
          */
-        public OperatorBuilder<Object> dependsOnOperator() {
-            return new OperatorBuilder<Object>(this, OperatorType.DEPENDENCY);
+        public TransformerBuilder<Object> dependsOnTransformer() {
+            return new TransformerBuilder<Object>(this, OperatorType.DEPENDENCY);
         }
 
         /**
-         * Returns an {@link Operator} that runs a select query for each list of
-         * parameter objects in the source observable.
+         * Returns an {@link Transformer} that runs a select query for each list
+         * of parameter objects in the source observable.
          * 
-         * @return
+         * @return builder
          */
-        public OperatorBuilder<Observable<Object>> parameterListOperator() {
-            return new OperatorBuilder<Observable<Object>>(this, OperatorType.PARAMETER_LIST);
+        public TransformerBuilder<Observable<Object>> parameterListTransformer() {
+            return new TransformerBuilder<Observable<Object>>(this, OperatorType.PARAMETER_LIST);
         }
 
     }
 
     /**
-     * Builder pattern for select query {@link Operator}.
+     * Builder pattern for select query {@link Transformer}.
+     * @param <R> from type
      */
-    public static class OperatorBuilder<R> {
+    public static class TransformerBuilder<R> {
 
         private final Builder builder;
         private final OperatorType operatorType;
@@ -489,7 +515,7 @@ final public class QuerySelect implements Query {
          * @param builder
          * @param operatorType
          */
-        public OperatorBuilder(Builder builder, OperatorType operatorType) {
+        public TransformerBuilder(Builder builder, OperatorType operatorType) {
             this.builder = builder;
             this.operatorType = operatorType;
         }
@@ -498,19 +524,19 @@ final public class QuerySelect implements Query {
          * Transforms the results using the given function.
          * 
          * @param function
-         * @return
+         * @return transformer
          */
-        public <T> Operator<T, R> get(ResultSetMapper<? extends T> function) {
-            return new QuerySelectOperator<T, R>(builder, function, operatorType);
+        public <T> Transformer<R, T> get(ResultSetMapper<? extends T> function) {
+            return new QuerySelectTransformer<T, R>(builder, function, operatorType);
         }
 
         /**
          * See {@link Builder#autoMap(Class)}.
          * 
          * @param cls
-         * @return
+         * @return transformer
          */
-        public <S> Operator<S, R> autoMap(Class<S> cls) {
+        public <S> Transformer<R, S> autoMap(Class<S> cls) {
             return get(Util.autoMap(cls));
         }
 
@@ -519,9 +545,9 @@ final public class QuerySelect implements Query {
          * <code>cls</code>.
          * 
          * @param cls
-         * @return
+         * @return transformer
          */
-        public <S> Operator<S, R> getAs(Class<S> cls) {
+        public <S> Transformer<R, S> getAs(Class<S> cls) {
             return get(Tuples.single(cls));
         }
 
@@ -530,9 +556,9 @@ final public class QuerySelect implements Query {
          * class <code>cls</code>. See {@link #autoMap(Class) autoMap()}.
          * 
          * @param cls
-         * @return
+         * @return transformer
          */
-        public <S> Operator<TupleN<S>, R> getTupleN(Class<S> cls) {
+        public <S> Transformer<R, TupleN<S>> getTupleN(Class<S> cls) {
             return get(Tuples.tupleN(cls));
         }
 
@@ -541,9 +567,9 @@ final public class QuerySelect implements Query {
          * . See {@link #autoMap(Class) autoMap()}.
          * 
          * @param cls
-         * @return
+         * @return transformer
          */
-        public <S> Operator<TupleN<Object>, R> getTupleN() {
+        public <S> Transformer<R, TupleN<Object>> getTupleN() {
             return get(Tuples.tupleN(Object.class));
         }
 
@@ -553,9 +579,9 @@ final public class QuerySelect implements Query {
          * 
          * @param cls1
          * @param cls2
-         * @return
+         * @return transformer
          */
-        public <T1, T2> Operator<Tuple2<T1, T2>, R> getAs(Class<T1> cls1, Class<T2> cls2) {
+        public <T1, T2> Transformer<R, Tuple2<T1, T2>> getAs(Class<T1> cls1, Class<T2> cls2) {
             return get(Tuples.tuple(cls1, cls2));
         }
 
@@ -566,9 +592,9 @@ final public class QuerySelect implements Query {
          * @param cls1
          * @param cls2
          * @param cls3
-         * @return
+         * @return transformer
          */
-        public <T1, T2, T3> Operator<Tuple3<T1, T2, T3>, R> getAs(Class<T1> cls1, Class<T2> cls2,
+        public <T1, T2, T3> Transformer<R, Tuple3<T1, T2, T3>> getAs(Class<T1> cls1, Class<T2> cls2,
                 Class<T3> cls3) {
             return get(Tuples.tuple(cls1, cls2, cls3));
         }
@@ -581,9 +607,9 @@ final public class QuerySelect implements Query {
          * @param cls2
          * @param cls3
          * @param cls4
-         * @return
+         * @return transformer
          */
-        public <T1, T2, T3, T4> Operator<Tuple4<T1, T2, T3, T4>, R> getAs(Class<T1> cls1,
+        public <T1, T2, T3, T4> Transformer<R, Tuple4<T1, T2, T3, T4>> getAs(Class<T1> cls1,
                 Class<T2> cls2, Class<T3> cls3, Class<T4> cls4) {
             return get(Tuples.tuple(cls1, cls2, cls3, cls4));
         }
@@ -597,9 +623,9 @@ final public class QuerySelect implements Query {
          * @param cls3
          * @param cls4
          * @param cls5
-         * @return
+         * @return transformer
          */
-        public <T1, T2, T3, T4, T5> Operator<Tuple5<T1, T2, T3, T4, T5>, R> getAs(Class<T1> cls1,
+        public <T1, T2, T3, T4, T5> Transformer<R, Tuple5<T1, T2, T3, T4, T5>> getAs(Class<T1> cls1,
                 Class<T2> cls2, Class<T3> cls3, Class<T4> cls4, Class<T5> cls5) {
             return get(Tuples.tuple(cls1, cls2, cls3, cls4, cls5));
         }
@@ -614,9 +640,9 @@ final public class QuerySelect implements Query {
          * @param cls4
          * @param cls5
          * @param cls6
-         * @return
+         * @return transformer
          */
-        public <T1, T2, T3, T4, T5, T6> Operator<Tuple6<T1, T2, T3, T4, T5, T6>, R> getAs(
+        public <T1, T2, T3, T4, T5, T6> Transformer<R, Tuple6<T1, T2, T3, T4, T5, T6>> getAs(
                 Class<T1> cls1, Class<T2> cls2, Class<T3> cls3, Class<T4> cls4, Class<T5> cls5,
                 Class<T6> cls6) {
             return get(Tuples.tuple(cls1, cls2, cls3, cls4, cls5, cls6));
@@ -633,9 +659,9 @@ final public class QuerySelect implements Query {
          * @param cls5
          * @param cls6
          * @param cls7
-         * @return
+         * @return transformer
          */
-        public <T1, T2, T3, T4, T5, T6, T7> Operator<Tuple7<T1, T2, T3, T4, T5, T6, T7>, R> getAs(
+        public <T1, T2, T3, T4, T5, T6, T7> Transformer<R, Tuple7<T1, T2, T3, T4, T5, T6, T7>> getAs(
                 Class<T1> cls1, Class<T2> cls2, Class<T3> cls3, Class<T4> cls4, Class<T5> cls5,
                 Class<T6> cls6, Class<T7> cls7) {
             return get(Tuples.tuple(cls1, cls2, cls3, cls4, cls5, cls6, cls7));

@@ -31,11 +31,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Set up legacy build JDK
+      - name: Set up test JDK
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
-          java-version: '8'
+          java-version: '21'
+          cache: maven
       - name: Build, test, and generate JaCoCo coverage
         run: |
           mvn -B -ntp org.jacoco:jacoco-maven-plugin:0.8.14:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.14:report

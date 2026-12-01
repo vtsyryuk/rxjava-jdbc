@@ -16,7 +16,7 @@ Until activation, the analysis job is visibly skipped and the run summary states
 
 Scanner inputs: `target/classes/`, `target/test-classes/`, `target/site/jacoco/`. The workflow uploads these for the analysis job with one-day retention. Coverage comes from the existing test suite, not synthetic or estimated values.
 
-The legacy Maven tests run under JDK 8 and use JaCoCo XML; the Maven scanner runs separately under JDK 25.
+Maven tests run under JDK 21 and produce JaCoCo XML. The Maven scanner runs separately under JDK 25 with JDK 8 APIs for source analysis, matching the library’s Java 8 compile target.
 
 After activation, make `SonarCloud analysis and quality gate` a required check in GitHub branch protection if desired. Do not require that job for untrusted PRs whose analysis is intentionally skipped.
 

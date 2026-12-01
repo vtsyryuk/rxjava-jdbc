@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import rx.Observable;
 import rx.Observable.OnSubscribe;
 import rx.Subscriber;
+import rx.exceptions.Exceptions;
 import rx.functions.Action0;
 import rx.subscriptions.Subscriptions;
 
@@ -67,7 +68,7 @@ final class QuerySelectOnSubscribe<T> implements OnSubscribe<T> {
             }
             subscriber.setProducer(new QuerySelectProducer<T>(function, subscriber, state.con,
                     state.ps, state.rs));
-        } catch (Exception e) {
+        } catch (Throwable e) {
             query.context().endTransactionObserve();
             query.context().endTransactionSubscribe();
             try {
@@ -106,6 +107,9 @@ final class QuerySelectOnSubscribe<T> implements OnSubscribe<T> {
             log.debug("preparing statement,sql={}", query.sql());
             state.ps = state.con.prepareStatement(query.sql(), ResultSet.TYPE_FORWARD_ONLY,
                     ResultSet.CONCUR_READ_ONLY);
+            if (query.context().fetchSize() != null) {
+                state.ps.setFetchSize(query.context().fetchSize());
+            }
             log.debug("setting parameters");
             Util.setParameters(state.ps, parameters, query.names());
         }
@@ -122,7 +126,7 @@ final class QuerySelectOnSubscribe<T> implements OnSubscribe<T> {
     private void executeQuery(Subscriber<? super T> subscriber, State state) throws SQLException {
         if (!subscriber.isUnsubscribed()) {
             try {
-                log.debug("executing ps");
+                log.debug("executing sql={}, parameters {}", query.sql(), parameters);
                 state.rs = query.resultSetTransform()
                         .call(query.context().resultSetTransform().call(state.ps.executeQuery()));
                 log.debug("executed ps={}", state.ps);
@@ -138,13 +142,9 @@ final class QuerySelectOnSubscribe<T> implements OnSubscribe<T> {
      * @param e
      * @param subscriber
      */
-    private void handleException(Exception e, Subscriber<? super T> subscriber) {
-        log.debug("onError: " + e.getMessage());
-        if (subscriber.isUnsubscribed())
-            log.debug("unsubscribed");
-        else {
-            subscriber.onError(e);
-        }
+    private void handleException(Throwable e, Subscriber<? super T> subscriber) {
+        log.debug("onError: {}", e.getMessage());
+        Exceptions.throwOrReport(e, subscriber);
     }
 
     /**

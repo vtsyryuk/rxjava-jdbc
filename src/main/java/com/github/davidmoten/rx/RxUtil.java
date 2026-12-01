@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory;
 
 import rx.Observable;
 import rx.Observable.OnSubscribe;
-import rx.Observable.Operator;
+import rx.Observable.Transformer;
 import rx.Observer;
 import rx.Subscriber;
 import rx.functions.Action1;
@@ -76,22 +76,6 @@ public final class RxUtil {
     }
 
     /**
-     * Converts a transformation of an Observable into another Observable into
-     * an {@link Operator} suitable for use with
-     * {@link Observable#lift(Operator)} for instance.
-     * 
-     * @param <R>
-     *            from generic type
-     * @param <T>
-     *            to generic type
-     * @param operation
-     * @return an operator form of the given function
-     */
-    public static <R, T> Operator<R, T> toOperator(Func1<Observable<T>, Observable<R>> operation) {
-        return Transformers.toOperator(operation);
-    }
-
-    /**
      * Returns an {@link Action1} that increments a counter when the call method
      * is called.
      * 
@@ -107,7 +91,7 @@ public final class RxUtil {
         private final AtomicLong count = new AtomicLong(0);
 
         public Observable<Long> count() {
-            return Observable.create(new OnSubscribe<Long>() {
+            return Observable.unsafeCreate(new OnSubscribe<Long>() {
 
                 @Override
                 public void call(Subscriber<? super Long> subscriber) {
@@ -136,38 +120,27 @@ public final class RxUtil {
     /**
      * Returns a {@link Func1} that returns an empty {@link Observable}.
      * 
-     * @return
+     * @return toEmpty function
      */
     public static <T> Func1<T, Observable<Object>> toEmpty() {
         return Functions.constant(Observable.<Object> empty());
     }
 
     /**
-     * Returns an {@link Operator} that flattens a sequence of
+     * Returns an {@link Transformer} that flattens a sequence of
      * {@link Observable} into a flat sequence of the items from the
-     * Observables. This operator may interleave the items asynchronously. For
-     * synchronous behaviour use {@link RxUtil#concat()}.
+     * Observables. This operator may interleave the items asynchronously.
      * 
-     * @return
+     * @return Transformer
      */
-    public static <T> Operator<T, Observable<T>> flatten() {
-        return toOperator(new Func1<Observable<Observable<T>>, Observable<T>>() {
+    public static <T> Transformer<Observable<T>, T> flatten() {
+        return new Transformer<Observable<T>, T>() {
 
             @Override
             public Observable<T> call(Observable<Observable<T>> source) {
                 return source.flatMap(Functions.<Observable<T>> identity());
             }
-        });
-    }
-
-    public static <T> Operator<T, Observable<T>> concat() {
-        return toOperator(new Func1<Observable<Observable<T>>, Observable<T>>() {
-
-            @Override
-            public Observable<T> call(Observable<Observable<T>> source) {
-                return Observable.concat(source);
-            }
-        });
+        };
     }
 
     /**
@@ -225,4 +198,5 @@ public final class RxUtil {
             }
         }
     }
+
 }
