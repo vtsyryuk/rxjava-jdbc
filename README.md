@@ -9,9 +9,9 @@ Compose and execute JDBC queries with [RxJava 1](https://github.com/ReactiveX/Rx
 
 | Build | Line Coverage | Branch Coverage | Instruction Coverage | Workflow Run |
 | --- | ---: | ---: | ---: | --- |
-| Pending | N/A | N/A | N/A | — |
+| ✅ Passing | 64.09% | 55.30% | 64.65% | [#7](https://github.com/vtsyryuk/rxjava-jdbc/actions/runs/46706675135) |
 
-The next default-branch build updates this table from the JaCoCo report.
+Last updated from `master` at 2026-12-01 17:45 UTC for commit `4ccbb50`.
 <!-- ci-status:end -->
 
 ## Project Links
